@@ -1,0 +1,9 @@
+groups:
+  - name: shopcalc
+    rules:
+      - alert: AppDown
+        expr: up{job="shopcalc"} == 0
+        for: 1m
+      - alert: HighCPU
+        expr: 100 * (1 - avg by(instance) (rate(node_cpu_seconds_total{job="node",mode="idle"}[2m]))) > 70
+        for: 1m
