@@ -9,6 +9,10 @@ class CalculatorTest {
 
     private final Calculator calc = new Calculator();
 
+    @Test void positiveScore() { assertEquals(46, calc.score(5)); }
+    @Test void zeroScore() { assertEquals(11, calc.score(0)); }
+    @Test void negativeScore() { assertEquals(-3, calc.score(-2)); }
+
     @Test
     void addsTwoNumbers() {
         assertEquals(5, calc.add(2, 3));
