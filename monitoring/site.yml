@@ -1,0 +1,93 @@
+- name: Monitor ShopCalc
+  hosts: localhost
+  connection: local
+  become: true
+  vars:
+    interval: 20s
+    targets:
+      node: localhost:9100
+      shopcalc: localhost:8050
+    releases:
+      - { name: prometheus, version: 3.5.0 }
+      - { name: node_exporter, version: 1.9.1 }
+  tasks:
+    - name: Create monitoring user
+      user:
+        name: prometheus
+        system: true
+        create_home: false
+        shell: /sbin/nologin
+    - name: Prepare directories
+      file:
+        path: "{{ item }}"
+        state: directory
+        owner: prometheus
+        mode: '0755'
+      loop: [/etc/prometheus, /var/lib/prometheus]
+    - name: Install upstream binaries
+      unarchive:
+        src: "https://github.com/prometheus/{{ item.name }}/releases/download/v{{ item.version }}/{{ item.name }}-{{ item.version }}.linux-amd64.tar.gz"
+        remote_src: true
+        dest: /opt
+        creates: "/opt/{{ item.name }}-{{ item.version }}.linux-amd64/{{ item.name }}"
+      loop: "{{ releases }}"
+    - name: Link binaries
+      file:
+        src: "/opt/{{ item.package }}-{{ item.version }}.linux-amd64/{{ item.name }}"
+        dest: "/usr/local/bin/{{ item.name }}"
+        state: link
+      loop:
+        - { package: prometheus, version: 3.5.0, name: prometheus }
+        - { package: prometheus, version: 3.5.0, name: promtool }
+        - { package: node_exporter, version: 1.9.1, name: node_exporter }
+      notify: Restart monitoring
+    - name: Install checked rules
+      copy:
+        src: alerts.yml
+        dest: /etc/prometheus/alerts.yml
+        mode: '0644'
+        validate: /usr/local/bin/promtool check rules %s
+      notify: Restart Prometheus
+    - name: Install checked configuration
+      template:
+        src: prometheus.yml.j2
+        dest: /etc/prometheus/prometheus.yml
+        mode: '0644'
+        validate: /usr/local/bin/promtool check config %s
+      notify: Restart Prometheus
+    - name: Install services
+      copy:
+        dest: "/etc/systemd/system/{{ item.name }}.service"
+        mode: '0644'
+        content: |
+          [Unit]
+          Description={{ item.name }}
+          After=network.target
+          [Service]
+          User=prometheus
+          ExecStart=/usr/local/bin/{{ item.name }} {{ item.args }}
+          Restart=on-failure
+          [Install]
+          WantedBy=multi-user.target
+      loop:
+        - { name: node_exporter, args: '--web.listen-address=127.0.0.1:9100' }
+        - { name: prometheus, args: '--config.file=/etc/prometheus/prometheus.yml --storage.tsdb.path=/var/lib/prometheus --storage.tsdb.retention.time=2d' }
+      notify: Restart monitoring
+    - name: Enable services and repair drift
+      systemd:
+        name: "{{ item }}"
+        daemon_reload: true
+        enabled: true
+        state: started
+      loop: [node_exporter, prometheus]
+  handlers:
+    - name: Restart Prometheus
+      listen: Restart monitoring
+      systemd:
+        name: prometheus
+        state: restarted
+    - name: Restart exporter
+      listen: Restart monitoring
+      systemd:
+        name: node_exporter
+        state: restarted
