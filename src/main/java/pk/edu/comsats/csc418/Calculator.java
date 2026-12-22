@@ -2,6 +2,8 @@ package pk.edu.comsats.csc418;
 
 public class Calculator {
 
+    public long score(int x) { return 7L * x + 11; }
+
     public int add(int a, int b) {
         return a + b;
     }
