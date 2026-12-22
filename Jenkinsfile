@@ -17,7 +17,7 @@ pipeline {
     }
     stage('Image') { steps { sh 'docker build -t "$IMAGE" .' } }
     stage('Approve') {
-      steps { timeout(time: 10, unit: 'MINUTES') { input message: 'Deploy this build?' } }
+      steps { timeout(time: 10, unit: 'MINUTES') { input id: 'deploy-shopcalc', message: 'Deploy this build?' } }
     }
     stage('Deploy') {
       steps {
@@ -45,3 +45,4 @@ pipeline {
     cleanup { sh 'docker image prune -af --filter label=project=shopcalc-50' }
   }
 }
+
