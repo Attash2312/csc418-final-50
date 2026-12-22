@@ -16,6 +16,19 @@ jobs:
           cache: maven
       - run: mvn -B test
       - run: mvn -B -DskipTests package
+      - name: Check packaged HTTP endpoints
+        run: |
+          REG_NO=SP22-BSE-050 java -jar target/shopcalc.jar &
+          server=$!
+          trap 'kill "$server"' EXIT
+          base=http://localhost:8080
+          curl -fsS --retry 8 --retry-connrefused --retry-delay 1 "$base/health"
+          test "$(curl -fsS "$base/score?x=5")" = 46
+          test "$(curl -fsS "$base/score?x=-2")" = -3
+          for path in score score?x=bad; do
+            test "$(curl -s -o /dev/null -w '%{http_code}' "$base/$path")" = 400
+          done
+          curl -fsS "$base/metrics" | grep 'endpoint="/score"} 4'
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
@@ -23,3 +36,4 @@ jobs:
           platforms: linux/amd64,linux/arm64
           tags: shopcalc-50:${{ github.sha }}
           outputs: type=oci,dest=/tmp/shopcalc.tar
+
